@@ -1,4 +1,7 @@
 let currentSettings = null;
+let settingsLoaded = false;
+let settingsLoading = false;
+let statusTimer = null;
 
 function getApi() {
   if (typeof browser !== "undefined") return browser;
@@ -21,12 +24,20 @@ function localize() {
   });
 }
 
-function showStatus(messageName) {
+function showStatus(messageName, { persistent = false, error = false } = {}) {
+  clearTimeout(statusTimer);
   const status = document.getElementById("status");
   status.textContent = msg(messageName);
-  setTimeout(() => {
-    status.textContent = "";
-  }, 1800);
+  status.dataset.kind = error ? "error" : "info";
+  if (!persistent) {
+    statusTimer = setTimeout(() => {
+      status.textContent = "";
+    }, 1800);
+  }
+}
+
+function canEditSettings() {
+  return settingsLoaded && !settingsLoading;
 }
 
 function renderTemplate(template, context) {
@@ -116,6 +127,7 @@ async function getCurrentTabPattern() {
 }
 
 async function saveSettings(settings, statusMessage = "optionsSaved") {
+  if (!canEditSettings()) return;
   currentSettings = TTPSettings.normalizeSettings(settings);
   await TTPSettings.storageSet(currentSettings);
   notifyRulesChanged();
@@ -136,6 +148,7 @@ function readBaseSettingsFromForm() {
 }
 
 async function saveBaseSettings() {
+  if (!canEditSettings()) return;
   await saveSettings(readBaseSettingsFromForm());
 }
 
@@ -200,6 +213,7 @@ function getRuleFromRow(row) {
 }
 
 async function saveRule(row) {
+  if (!canEditSettings()) return;
   const nextRule = getRuleFromRow(row);
   const message = getValidationMessage(nextRule.match, nextRule.template);
   if (message) {
@@ -208,6 +222,7 @@ async function saveRule(row) {
     return;
   }
   const granted = await requestHostPermission(nextRule.match);
+  if (!canEditSettings()) return;
   if (!granted) {
     showStatus("optionsPermissionDenied");
     return;
@@ -218,12 +233,14 @@ async function saveRule(row) {
 }
 
 async function deleteRule(row) {
+  if (!canEditSettings()) return;
   const nextSettings = readBaseSettingsFromForm();
   nextSettings.urlRules = currentSettings.urlRules.filter((rule) => rule.id !== row.dataset.ruleId);
   await saveSettings(nextSettings);
 }
 
 async function moveRule(row, offset) {
+  if (!canEditSettings()) return;
   const index = currentSettings.urlRules.findIndex((rule) => rule.id === row.dataset.ruleId);
   const nextIndex = index + offset;
   if (index < 0 || nextIndex < 0 || nextIndex >= currentSettings.urlRules.length) return;
@@ -237,6 +254,7 @@ async function moveRule(row, offset) {
 }
 
 async function addRule() {
+  if (!canEditSettings()) return;
   const match = document.getElementById("newRuleMatch").value.trim();
   const template = document.getElementById("newRuleTemplate").value;
   const message = getValidationMessage(match, template);
@@ -246,6 +264,7 @@ async function addRule() {
     return;
   }
   const granted = await requestHostPermission(match);
+  if (!canEditSettings()) return;
   if (!granted) {
     showStatus("optionsPermissionDenied");
     return;
@@ -266,7 +285,9 @@ async function addRule() {
 }
 
 async function fillFromCurrentTab() {
+  if (!canEditSettings()) return;
   const pattern = await getCurrentTabPattern();
+  if (!canEditSettings()) return;
   if (!pattern) {
     showStatus("optionsCurrentTabUnavailable");
     return;
@@ -276,13 +297,34 @@ async function fillFromCurrentTab() {
 }
 
 async function load() {
-  currentSettings = await TTPSettings.loadSettings();
-  render();
+  if (settingsLoading) return;
+  settingsLoading = true;
+  settingsLoaded = false;
+  currentSettings = null;
+  document.getElementById("settingsControls").disabled = true;
+  const retry = document.getElementById("retrySettings");
+  retry.hidden = true;
+  retry.disabled = true;
+  showStatus("optionsSettingsLoading", { persistent: true });
+  try {
+    currentSettings = await TTPSettings.loadSettings({ requireSuccessfulRead: true });
+    render();
+    settingsLoaded = true;
+    document.getElementById("settingsControls").disabled = false;
+    document.getElementById("status").textContent = "";
+  } catch (e) {
+    showStatus("optionsSettingsLoadError", { persistent: true, error: true });
+    retry.hidden = false;
+  } finally {
+    settingsLoading = false;
+    retry.disabled = false;
+  }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
   localize();
   load();
+  document.getElementById("retrySettings").addEventListener("click", load);
   document.getElementById("enabled").addEventListener("change", saveBaseSettings);
   document.getElementById("containerEnabled").addEventListener("change", saveBaseSettings);
   document.getElementById("containerTemplate").addEventListener("change", saveBaseSettings);

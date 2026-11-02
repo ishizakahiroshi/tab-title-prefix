@@ -130,11 +130,16 @@
     return readCurrentSchema(raw);
   }
 
-  async function loadSettings() {
+  async function loadSettings({ requireSuccessfulRead = false } = {}) {
     let raw = {};
     try {
+      const api = getApi();
+      if (requireSuccessfulRead && (!api || !api.storage || !api.storage.local)) {
+        throw new Error("Settings storage is unavailable");
+      }
       raw = await storageGet(null);
     } catch (e) {
+      if (requireSuccessfulRead) throw e;
       // An unreadable store may still hold settings. Use defaults for this call,
       // but do not mistake a failed read for data that needs migration.
       return cloneDefaultSettings();

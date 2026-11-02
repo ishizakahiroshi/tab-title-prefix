@@ -83,6 +83,15 @@
   "optionsSaved": {
     "message": "保存しました。"
   },
+  "optionsSettingsLoading": {
+    "message": "設定を読み込んでいます…"
+  },
+  "optionsSettingsLoadError": {
+    "message": "保存済みの設定を読み込めませんでした。設定を保護するため編集を停止しています。もう一度お試しください。"
+  },
+  "optionsSettingsRetry": {
+    "message": "再試行"
+  },
   "optionsValidationError": {
     "message": "有効な URL パターンとプレフィックステンプレートを入力してください。"
   },

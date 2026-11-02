@@ -17,10 +17,13 @@
   .hint { color: #666; font-size: 0.85em; margin-top: 4px; }
   .error { color: #b00020; }
   #status { margin-top: 12px; color: #2a7; min-height: 1.2em; }
+  #status[data-kind="error"] { color: #b00020; }
+  #settingsControls { border: 0; margin: 0; padding: 0; min-width: 0; }
 </style>
 </head>
 <body>
   <h1 data-i18n="optionsTitle"></h1>
+  <fieldset id="settingsControls" disabled>
   <label>
     <input type="checkbox" id="enabled">
     <span data-i18n="optionsGlobalEnabledLabel"></span>
@@ -67,7 +70,9 @@
     </div>
   </fieldset>
 
-  <div id="status"></div>
+  </fieldset>
+  <div id="status" role="status" aria-live="polite"></div>
+  <button type="button" id="retrySettings" data-i18n="optionsSettingsRetry" hidden></button>
   <template id="ruleTemplate">
     <section class="rule">
       <label>

@@ -83,6 +83,15 @@
   "optionsSaved": {
     "message": "Saved."
   },
+  "optionsSettingsLoading": {
+    "message": "Loading settings…"
+  },
+  "optionsSettingsLoadError": {
+    "message": "Your saved settings could not be loaded. Editing is paused to protect them. Try again."
+  },
+  "optionsSettingsRetry": {
+    "message": "Try again"
+  },
   "optionsValidationError": {
     "message": "Enter a valid URL pattern and prefix template."
   },
