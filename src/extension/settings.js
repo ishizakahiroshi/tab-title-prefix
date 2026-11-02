@@ -26,8 +26,13 @@
     if (typeof browser !== "undefined") {
       return api.storage.local.get(keys);
     }
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       api.storage.local.get(keys, (result) => {
+        const err = api.runtime && api.runtime.lastError;
+        if (err) {
+          reject(new Error(err.message));
+          return;
+        }
         resolve(result || {});
       });
     });
@@ -130,7 +135,9 @@
     try {
       raw = await storageGet(null);
     } catch (e) {
-      raw = {};
+      // An unreadable store may still hold settings. Use defaults for this call,
+      // but do not mistake a failed read for data that needs migration.
+      return cloneDefaultSettings();
     }
     const settings = normalizeSettings(raw);
     // Persist only when an actual migration happened. Writing back over a newer schema
