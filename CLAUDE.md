@@ -6,7 +6,7 @@ fresh public clone でも有効な内容に保つこと。 -->
 
 ## プロジェクト概要
 
-Firefox の Multi-Account Containers で複数アカウントを同時に開いた際、タブタイトルが同じで見分けがつかない問題を解決するブラウザ拡張。タブタイトルの先頭にコンテナ名（Phase 1・Firefox）や URL ルール別プレフィックス（Phase 2・Chrome 対応）を自動で差し込む。詳細は `docs/local/plan_mvp.md` を参照。
+Firefox の Multi-Account Containers で複数アカウントを同時に開いた際、タブタイトルが同じで見分けがつかない問題を解決するブラウザ拡張。タブタイトルの先頭にコンテナ名（Phase 1・Firefox）や URL ルール別プレフィックス（Phase 2・Chrome 対応）を自動で差し込む。詳細は `docs/local/archive/plan_mvp.md` を参照。
 
 ## やらないこと（スコープ外）
 
@@ -45,7 +45,7 @@ Firefox の Multi-Account Containers で複数アカウントを同時に開い�
 
 ## 運用ルール（このプロジェクト固有）
 
-- Phase 1 は Firefox のみに絞る。Chrome 対応・URL ルール機能は Phase 2（`docs/local/plan_mvp.md` C4/C5）まで持ち込まない
+- Phase 1 は Firefox のみに絞る。Chrome 対応・URL ルール機能は Phase 2（`docs/local/archive/plan_mvp.md` C4/C5）まで持ち込まない
 - 内部データ構造は最初から「ルールの配列」で持ち、Phase 2 拡張を見据える
 - secrets-scan の手動実行は `node scripts/secrets-scan.dual.mjs --native-only --staged`（doxguard。layer 3 GitHub Actions `secrets-scan.yml` は doxguard と gitleaks で配線済み）
 - full coverage は作者環境の gitignored な私的設定を `DOXGUARD_CONFIG` で参照する（未設定なら構造 regex のみで継続）
@@ -56,5 +56,5 @@ Firefox の Multi-Account Containers で複数アカウントを同時に開い�
 |---|---|
 | ユーザー向け README | `README.md` |
 | Codex/他 AI 用入口 | `AGENTS.md` |
-| プロジェクト計画 | `docs/local/plan_mvp.md` |
+| プロジェクト計画 | `docs/local/archive/plan_mvp.md` |
 | ローカル作業ノート（非公開） | `docs/local/`（存在する場合） |
