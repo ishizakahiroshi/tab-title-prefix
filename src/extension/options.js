@@ -1,7 +1,13 @@
+// The settings storage last accepted. The page builds every save on these, so
+// they change only after a write succeeds.
 let currentSettings = null;
 let settingsLoaded = false;
 let settingsLoading = false;
 let statusTimer = null;
+// Saves run one at a time, in the order they were made.
+let saveQueue = Promise.resolve();
+// The last save storage refused, offered again by the save-again button.
+let failedSave = null;
 
 function getApi() {
   if (typeof browser !== "undefined") return browser;
@@ -126,18 +132,51 @@ async function getCurrentTabPattern() {
   return tab && tab.url ? TTPSettings.createPatternFromUrl(tab.url) : "";
 }
 
-async function saveSettings(settings, statusMessage = "optionsSaved") {
-  if (!canEditSettings()) return;
-  currentSettings = TTPSettings.normalizeSettings(settings);
-  await TTPSettings.storageSet(currentSettings);
-  notifyRulesChanged();
-  render();
-  showStatus(statusMessage);
+function setFailedSave(save) {
+  failedSave = save;
+  document.getElementById("retrySave").hidden = !save;
 }
 
-function readBaseSettingsFromForm() {
+// Saves one change. `change` turns the saved settings into the next ones when
+// this save's turn comes, so each save starts from what storage accepted: a
+// refused write is not carried into a later save, and a write that finishes
+// late cannot undo the one after it. A refused write leaves the saved
+// settings, the background and the form as they are, and offers to save the
+// change again. `onSaved` runs after the write succeeds.
+function saveSettings(change, { onSaved } = {}) {
+  if (!canEditSettings()) return Promise.resolve(false);
+  const build = typeof change === "function" ? change : () => change;
+  const run = async () => {
+    if (!canEditSettings()) return false;
+    const next = TTPSettings.normalizeSettings(build(currentSettings));
+    try {
+      await TTPSettings.storageSet(next);
+    } catch (e) {
+      setFailedSave({ change: build, onSaved });
+      showStatus("optionsSaveError", { persistent: true, error: true });
+      return false;
+    }
+    currentSettings = next;
+    setFailedSave(null);
+    notifyRulesChanged();
+    render();
+    if (onSaved) onSaved();
+    showStatus("optionsSaved");
+    return true;
+  };
+  const result = saveQueue.then(run);
+  saveQueue = result.catch(() => false);
+  return result;
+}
+
+function retrySave() {
+  if (!failedSave) return Promise.resolve(false);
+  return saveSettings(failedSave.change, { onSaved: failedSave.onSaved });
+}
+
+// The top-level options as the form shows them now.
+function readBaseFieldsFromForm() {
   return {
-    ...currentSettings,
     enabled: document.getElementById("enabled").checked,
     containerRule: {
       enabled: document.getElementById("containerEnabled").checked,
@@ -149,7 +188,8 @@ function readBaseSettingsFromForm() {
 
 async function saveBaseSettings() {
   if (!canEditSettings()) return;
-  await saveSettings(readBaseSettingsFromForm());
+  const fields = readBaseFieldsFromForm();
+  await saveSettings((saved) => ({ ...saved, ...fields }));
 }
 
 function updateRulePreview(row) {
@@ -227,30 +267,46 @@ async function saveRule(row) {
     showStatus("optionsPermissionDenied");
     return;
   }
-  const nextSettings = readBaseSettingsFromForm();
-  nextSettings.urlRules = currentSettings.urlRules.map((rule) => (rule.id === nextRule.id ? nextRule : rule));
-  await saveSettings(nextSettings);
+  const fields = readBaseFieldsFromForm();
+  await saveSettings((saved) => ({
+    ...saved,
+    ...fields,
+    urlRules: saved.urlRules.map((rule) => (rule.id === nextRule.id ? nextRule : rule)),
+  }));
 }
 
 async function deleteRule(row) {
   if (!canEditSettings()) return;
-  const nextSettings = readBaseSettingsFromForm();
-  nextSettings.urlRules = currentSettings.urlRules.filter((rule) => rule.id !== row.dataset.ruleId);
-  await saveSettings(nextSettings);
+  const id = row.dataset.ruleId;
+  const fields = readBaseFieldsFromForm();
+  await saveSettings((saved) => ({
+    ...saved,
+    ...fields,
+    urlRules: saved.urlRules.filter((rule) => rule.id !== id),
+  }));
+}
+
+function moveRuleIn(rules, id, offset) {
+  const index = rules.findIndex((rule) => rule.id === id);
+  const nextIndex = index + offset;
+  if (index < 0 || nextIndex < 0 || nextIndex >= rules.length) return null;
+  const nextRules = [...rules];
+  const rule = nextRules[index];
+  nextRules.splice(index, 1);
+  nextRules.splice(nextIndex, 0, rule);
+  return nextRules;
 }
 
 async function moveRule(row, offset) {
   if (!canEditSettings()) return;
-  const index = currentSettings.urlRules.findIndex((rule) => rule.id === row.dataset.ruleId);
-  const nextIndex = index + offset;
-  if (index < 0 || nextIndex < 0 || nextIndex >= currentSettings.urlRules.length) return;
-  const nextRules = [...currentSettings.urlRules];
-  const rule = nextRules[index];
-  nextRules.splice(index, 1);
-  nextRules.splice(nextIndex, 0, rule);
-  const nextSettings = readBaseSettingsFromForm();
-  nextSettings.urlRules = nextRules;
-  await saveSettings(nextSettings);
+  const id = row.dataset.ruleId;
+  if (!moveRuleIn(currentSettings.urlRules, id, offset)) return;
+  const fields = readBaseFieldsFromForm();
+  await saveSettings((saved) => ({
+    ...saved,
+    ...fields,
+    urlRules: moveRuleIn(saved.urlRules, id, offset) || saved.urlRules,
+  }));
 }
 
 async function addRule() {
@@ -269,19 +325,25 @@ async function addRule() {
     showStatus("optionsPermissionDenied");
     return;
   }
-  const nextSettings = readBaseSettingsFromForm();
-  nextSettings.urlRules = [
-    ...currentSettings.urlRules,
-    {
-      id: TTPSettings.createRuleId(),
-      enabled: true,
-      match,
-      template,
+  const rule = {
+    id: TTPSettings.createRuleId(),
+    enabled: true,
+    match,
+    template,
+  };
+  const fields = readBaseFieldsFromForm();
+  await saveSettings((saved) => ({ ...saved, ...fields, urlRules: [...saved.urlRules, rule] }), {
+    // Clear the inputs once the rule is stored, unless something else was
+    // typed into them meanwhile.
+    onSaved: () => {
+      const matchInput = document.getElementById("newRuleMatch");
+      const templateInput = document.getElementById("newRuleTemplate");
+      if (matchInput.value.trim() !== match || templateInput.value !== template) return;
+      matchInput.value = "";
+      templateInput.value = "";
+      updateNewRulePreview();
     },
-  ];
-  document.getElementById("newRuleMatch").value = "";
-  document.getElementById("newRuleTemplate").value = "";
-  await saveSettings(nextSettings);
+  });
 }
 
 async function fillFromCurrentTab() {
@@ -301,6 +363,8 @@ async function load() {
   settingsLoading = true;
   settingsLoaded = false;
   currentSettings = null;
+  // Loading again shows what is stored; an unsaved change is not offered again.
+  setFailedSave(null);
   document.getElementById("settingsControls").disabled = true;
   const retry = document.getElementById("retrySettings");
   retry.hidden = true;
@@ -325,6 +389,7 @@ document.addEventListener("DOMContentLoaded", () => {
   localize();
   load();
   document.getElementById("retrySettings").addEventListener("click", load);
+  document.getElementById("retrySave").addEventListener("click", retrySave);
   document.getElementById("enabled").addEventListener("change", saveBaseSettings);
   document.getElementById("containerEnabled").addEventListener("change", saveBaseSettings);
   document.getElementById("containerTemplate").addEventListener("change", saveBaseSettings);

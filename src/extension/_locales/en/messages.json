@@ -92,6 +92,12 @@
   "optionsSettingsRetry": {
     "message": "Try again"
   },
+  "optionsSaveError": {
+    "message": "This change could not be saved. Your saved settings were not changed. Choose Save again to try again."
+  },
+  "optionsSaveRetry": {
+    "message": "Save again"
+  },
   "optionsValidationError": {
     "message": "Enter a valid URL pattern and prefix template."
   },
