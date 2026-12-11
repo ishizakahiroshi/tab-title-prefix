@@ -92,6 +92,12 @@
   "optionsSettingsRetry": {
     "message": "再試行"
   },
+  "optionsSaveError": {
+    "message": "この変更を保存できませんでした。保存済みの設定は変わっていません。「もう一度保存」で保存し直せます。"
+  },
+  "optionsSaveRetry": {
+    "message": "もう一度保存"
+  },
   "optionsValidationError": {
     "message": "有効な URL パターンとプレフィックステンプレートを入力してください。"
   },
